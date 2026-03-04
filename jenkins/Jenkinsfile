@@ -1,0 +1,52 @@
+pipeline {
+    agent any
+
+    environment {
+        DOCKERHUB_USER = "YOUR_DOCKERHUB_USERNAME"
+        IMAGE_NAME = "project-phoenix"
+    }
+
+    stages {
+
+        stage('Clone') {
+            steps {
+                git 'https://github.com/YOUR_GITHUB_USERNAME/autohealops-phoenix.git'
+            }
+        }
+
+        stage('Build Image') {
+            steps {
+                sh 'docker build -t $DOCKERHUB_USER/$IMAGE_NAME -f docker/Dockerfile .'
+            }
+        }
+
+        stage('Push Image') {
+            steps {
+                sh 'docker push $DOCKERHUB_USER/$IMAGE_NAME'
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                sh '''
+                docker rm -f project_phoenix_app || true
+                docker rm -f phoenix-monitor || true
+
+                docker run -d \
+                --name project_phoenix_app \
+                -p 5000:5000 \
+                --restart=always \
+                $DOCKERHUB_USER/$IMAGE_NAME
+
+                docker build -t phoenix-monitor -f docker/Dockerfile.monitor .
+
+                docker run -d \
+                --name phoenix-monitor \
+                --network=host \
+                --restart=always \
+                phoenix-monitor
+                '''
+            }
+        }
+    }
+}
